@@ -3,11 +3,27 @@
 
 export const UNIT_KINDS = ['infantry', 'ranged', 'cavalry'];
 
+// Order of battle: every army deploys as vanguard, two wings, main line, reserve.
+// split = share of total soldiers per detachment; flankKind = the wing's arm.
+export const DETACHMENT_IDS = ['vanguard', 'left', 'main', 'right', 'reserve'];
+
 export const FORMATIONS = {
-    balanced: { share: { infantry: .5, ranged: .3, cavalry: .2 }, speed: 1, defense: 1, melee: 1 },
-    wall: { share: { infantry: .75, ranged: .25, cavalry: 0 }, speed: .8, defense: 1.25, melee: 1 },
-    skirmish: { share: { infantry: .4, ranged: .45, cavalry: .15 }, speed: 1.25, defense: .9, melee: .95 },
-    wedge: { share: { infantry: .45, ranged: .2, cavalry: .35 }, speed: 1.15, defense: .85, melee: 1.2 },
+    balanced: {
+        share: { infantry: .5, ranged: .3, cavalry: .2 }, speed: 1, defense: 1, melee: 1,
+        split: { vanguard: .18, left: .12, main: .38, right: .12, reserve: .2 }, flankKind: 'cavalry',
+    },
+    wall: {
+        share: { infantry: .75, ranged: .25, cavalry: 0 }, speed: .8, defense: 1.25, melee: 1,
+        split: { vanguard: .18, left: .1, main: .44, right: .1, reserve: .18 }, flankKind: 'infantry',
+    },
+    skirmish: {
+        share: { infantry: .4, ranged: .45, cavalry: .15 }, speed: 1.25, defense: .9, melee: .95,
+        split: { vanguard: .26, left: .1, main: .3, right: .1, reserve: .24 }, flankKind: 'ranged',
+    },
+    wedge: {
+        share: { infantry: .45, ranged: .2, cavalry: .35 }, speed: 1.15, defense: .85, melee: 1.2,
+        split: { vanguard: .14, left: .18, main: .28, right: .18, reserve: .22 }, flankKind: 'cavalry',
+    },
 };
 
 export const COMMANDERS = {
@@ -17,9 +33,9 @@ export const COMMANDERS = {
 };
 
 export const BATTLE_TYPES = {
-    field: { start: 60 },
-    siege: { start: 68 },
-    raid: { start: 45 },
+    field: { start: 95 },
+    siege: { start: 105 },
+    raid: { start: 65 },
 };
 
 // Unit stats: attack/defense are per-soldier fighting values, rate = shots per volley,
@@ -102,7 +118,7 @@ export function randomSetup(random = Math.random) {
         era: pick(ERAS.map(era => era.id)),
         commander: pick(Object.keys(COMMANDERS)),
         formation: pick(Object.keys(FORMATIONS)),
-        count: 60 + 5 * Math.floor(random() * 17),
+        count: 160 + 20 * Math.floor(random() * 13),
         techs: [],
     });
     const red = army();

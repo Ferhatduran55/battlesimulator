@@ -1,52 +1,60 @@
 # Battle Simulator
 
-A dependency-free browser game that renders red attackers against blue defenders as a 3D "lines of the battle" showdown on canvas. Pick eras, formations, commanders, technologies, and battle types — then watch morale, ammo, health, and organization decide the fight.
+A grand-battle RTS simulator built with **React + three.js**. Two armies of up to
+600 soldiers each deploy in a real 3D world — vanguard, wings, main line and
+reserve — and fight it out under a free camera while you command from above.
 
-## Run
+![Battle Simulator](public/assets/mark.png)
 
-Serve the folder over HTTP (ES modules and local assets should not be opened via `file://`):
+## Features
 
-```bash
-python3 -m http.server 8080 --bind 0.0.0.0
-# or
-npx http-server . -p 8080
-```
-
-Then open <http://localhost:8080/>.
-
-## What's in a battle
-
-- **Eras**: Ancient, Medieval, Gunpowder, and Industrial — each side picks its own, with distinct pixel templates, stats, and three era technologies (max two equipped).
-- **Vitals**: every army tracks **morale, ammo, health, and organization**. Volleys burn ammo, casualties drain morale and organization, and an army that breaks or routs flees the field.
-- **Leaders & commanders**: Vanguard, Bastion, and Strategist commanders modify initiative, attack, defense, and recovery.
-- **Formations**: Balanced, Wall, Skirmish, and Wedge reshape the lines — how many files, how deep, and whether cavalry takes the flanks.
-- **Battle types**: **Field** (open clash), **Siege** (defender holds a wall and fortifies), and **Raid** (shorter lines, surprise opening volley).
-- **Boosts**: A/← queues the red attack push, D/→ queues the blue defensive push; each spends the next round at ×1.75 and recharges for three rounds.
-- **Battle log**: every round lists initiative, volleys, melee, deserters, routs, and the losing side of each clash.
+- **Real 3D battlefield** — rolling terrain, sky, forests, castles, siege walls
+  and camps; six themed maps (valley, plain, mountain, desert, hill, swamp).
+  No flat backdrops: the horizon is part of the world.
+- **RTS camera** — drag to rotate, wheel to zoom, right-drag (or `W`/`S`) to
+  pan, `Q`/`E` to orbit, pinch-zoom and one-finger rotate on touch.
+- **Order of battle** — every army lists its *vanguard, left wing, main line,
+  right wing and reserve* with live counts; wings sweep wide while the centre
+  holds, reserves commit when the line wavers, broken units rout and bleed.
+- **Grand-battle engine** — thousands of per-soldier states (morale, ammo,
+  health, organisation, cohesion) resolved in volley → melee turns; outcomes
+  swing with eras, commanders, formations, technologies and scenario
+  (open field, siege, raid).
+- **Three battle types** — open field, siege (attackers against a fortified
+  wall) and raid (surprise strike at dawn).
+- **Full EN/TR localisation**, sound effects, reduced-motion support and
+  battle preferences persisted in `localStorage`.
+- **Accessible UI** — axe-clean WCAG 2.1 AA, keyboard controls throughout.
 
 ## Controls
 
-- **Space**: start, pause, resume, or rematch
-- **A / ←**: queue the red attack boost
-- **D / →**: queue the blue defense boost
-- **R**: reset
-- **Esc**: close dialogs / exit expanded view
+| Key | Action |
+| --- | --- |
+| `Space` | Start / pause / resume / rematch |
+| `A` or `←` | Queue the red attack boost |
+| `D` or `→` | Queue the blue defend boost |
+| `R` | Reset the battle |
+| `Esc` | Close dialogs / leave full screen |
+| Mouse / touch | Rotate, zoom and pan the RTS camera |
 
-## Test
+## Development
 
-The simulation and legacy rules are covered by Node's built-in test runner:
-
-```bash
-node --test            # 20 tests (war + battle)
-node --check war.js
-node --check eras.js
-node --check scene.js
-node --check game.js
-node --check text.js
+```sh
+npm install
+npm run dev      # dev server on http://localhost:8080
+npm run build    # production bundle in dist/
+npm test         # engine test suites (node --test)
 ```
 
-## Notes
+## Project layout
 
-- No build step or runtime dependencies; rendering is plain Canvas 2D with a pinhole-perspective battlefield (sky, panorama backdrop, ground grid, depth-sorted armies, volleys, dust, and falls).
-- Preferences (language, sound, motion, loss numbers, speed) are stored in `localStorage`.
-- The interface supports English and Turkish and adapts to desktop, tablet, phone, and landscape layouts; it is keyboard- and screen-reader-friendly (axe-core clean).
+- `war.js` — battle engine (deployments, sectors, cohesion, scenarios).
+- `eras.js` — eras, commanders, formations, technologies.
+- `text.js` — EN/TR strings.
+- `src/` — React application:
+  - `App.jsx` — shell, turn clock, keyboard, preferences.
+  - `Scene.jsx` — WebGL host (world + armies + effects + camera).
+  - `three/` — terrain, soldiers, RTS camera, battle effects.
+  - `panels.jsx`, `dialogs.jsx` — scoreboard, tools, order of battle, dialogs.
+- `public/assets/` — fonts, icons, map thumbnails, crests and flags.
+- `test/` — engine tests (`node --test test/`).

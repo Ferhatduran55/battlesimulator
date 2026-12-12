@@ -1,25 +1,25 @@
 /* Local fonts keep the game independent of third-party CDNs. */
 @font-face {
   font-family: Jersey;
-  src: url('assets/fonts/jersey-10-latin-ext-400-normal.woff2') format('woff2');
+  src: url('/assets/fonts/jersey-10-latin-ext-400-normal.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+1E00-1EFF;
   font-display: swap;
 }
 @font-face {
   font-family: Jersey;
-  src: url('assets/fonts/jersey-10-latin-400-normal.woff2') format('woff2');
+  src: url('/assets/fonts/jersey-10-latin-400-normal.woff2') format('woff2');
   font-display: swap;
 }
 @font-face {
   font-family: 'DM Sans';
-  src: url('assets/fonts/dm-sans-latin-ext-wght-normal.woff2') format('woff2');
+  src: url('/assets/fonts/dm-sans-latin-ext-wght-normal.woff2') format('woff2');
   unicode-range: U+0100-02BA, U+1E00-1EFF;
   font-weight: 100 900;
   font-display: swap;
 }
 @font-face {
   font-family: 'DM Sans';
-  src: url('assets/fonts/dm-sans-latin-wght-normal.woff2') format('woff2');
+  src: url('/assets/fonts/dm-sans-latin-wght-normal.woff2') format('woff2');
   font-weight: 100 900;
   font-display: swap;
 }
@@ -46,14 +46,6 @@ body {
   font: 600 15px/1.4 'DM Sans', sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
-}
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background: url('assets/night.webp') center bottom / 100% 100% no-repeat;
-  pointer-events: none;
 }
 body:has(dialog[open]) { overflow: hidden; }
 button, select, input { font: inherit; color: inherit; }
@@ -325,6 +317,8 @@ h1 img { filter: drop-shadow(0 3px #070911); }
   height: 100%;
   pointer-events: none;
 }
+#armies { pointer-events: auto; touch-action: none; cursor: grab; }
+#armies:active { cursor: grabbing; }
 #landscape { object-fit: cover; object-position: 50% 65%; }
 .scene::after { content: ''; box-shadow: inset 0 1px 14px #080e2540; }
 .scene-tools {
@@ -401,6 +395,63 @@ button.chip:hover:enabled { background-color: #111a33; border-color: var(--gold)
 .expanded .masthead { display: none; }
 .expanded .game { min-height: 100dvh; border: none; border-radius: 0; display: flex; flex-direction: column; }
 .expanded .scene { flex: 1; aspect-ratio: auto; }
+
+/* Order of battle + camera hint */
+.orbat {
+  position: absolute;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 2;
+  pointer-events: none;
+}
+.orbat.red { left: 12px; }
+.orbat.blue { right: 12px; }
+.orbat .ob {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 132px;
+  background: #0b1125c9;
+  border: 1px solid #ffffff2e;
+  border-inline-start: 3px solid #444f70;
+  border-radius: 5px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #dfe6f5;
+  text-shadow: 0 1px 2px #050820;
+}
+.orbat.red .ob { border-inline-start-color: var(--red); }
+.orbat.blue .ob { border-inline-start-color: var(--blue); border-inline-start: 3px solid var(--blue); border-inline-end: 3px solid var(--blue); }
+.orbat .ob i { font-style: normal; color: #9fb0d0; letter-spacing: .04em; }
+.orbat .ob b { margin-left: auto; font-family: var(--display); font-size: 15px; color: #fff; }
+.orbat.red .ob b { color: #ff9d95; }
+.orbat.blue .ob b { color: #9cc0ff; }
+.orbat .ob.gone { opacity: .4; }
+.orbat .ob.gone b { text-decoration: line-through; }
+.camera-hint {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  height: auto;
+  padding: 5px 12px;
+  opacity: .9;
+  pointer-events: none;
+  max-width: 46%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 980px) {
+  .camera-hint { display: none; }
+}
+@media (max-width: 720px) {
+  .orbat { display: none; }
+}
 
 /* Commands */
 .controls {
