@@ -1,43 +1,60 @@
 # Battle Simulator
 
-A dependency-free browser game that simulates red attackers against blue defenders across six pixel-art battlefields. Configure each army, choose the terrain, queue boosts, and watch the battle play out on canvas.
+A grand-battle RTS simulator built with **React + three.js**. Two armies of up to
+600 soldiers each deploy in a real 3D world — vanguard, wings, main line and
+reserve — and fight it out under a free camera while you command from above.
 
-## Run
+![Battle Simulator](public/assets/mark.png)
 
-Serve the folder over HTTP (ES modules and local assets should not be opened via `file://`):
+## Features
 
-```bash
-python3 -m http.server 8080 --bind 0.0.0.0
-# or
-npx http-server . -p 8080
-```
-
-Then open <http://localhost:8080/>.
-
-## Test
-
-The battle rules are covered by Node's built-in test runner:
-
-```bash
-node --test test/battle.test.mjs
-node --check battle.js
-node --check scene.js
-node --check text.js
-node --check game.js
-```
+- **Real 3D battlefield** — rolling terrain, sky, forests, castles, siege walls
+  and camps; six themed maps (valley, plain, mountain, desert, hill, swamp).
+  No flat backdrops: the horizon is part of the world.
+- **RTS camera** — drag to rotate, wheel to zoom, right-drag (or `W`/`S`) to
+  pan, `Q`/`E` to orbit, pinch-zoom and one-finger rotate on touch.
+- **Order of battle** — every army lists its *vanguard, left wing, main line,
+  right wing and reserve* with live counts; wings sweep wide while the centre
+  holds, reserves commit when the line wavers, broken units rout and bleed.
+- **Grand-battle engine** — thousands of per-soldier states (morale, ammo,
+  health, organisation, cohesion) resolved in volley → melee turns; outcomes
+  swing with eras, commanders, formations, technologies and scenario
+  (open field, siege, raid).
+- **Three battle types** — open field, siege (attackers against a fortified
+  wall) and raid (surprise strike at dawn).
+- **Full EN/TR localisation**, sound effects, reduced-motion support and
+  battle preferences persisted in `localStorage`.
+- **Accessible UI** — axe-clean WCAG 2.1 AA, keyboard controls throughout.
 
 ## Controls
 
-- **Space**: start, pause, resume, or rematch
-- **A / ←**: queue the red attack boost
-- **D / →**: queue the blue defense boost
-- **R**: reset
-- **Esc**: exit expanded view
+| Key | Action |
+| --- | --- |
+| `Space` | Start / pause / resume / rematch |
+| `A` or `←` | Queue the red attack boost |
+| `D` or `→` | Queue the blue defend boost |
+| `R` | Reset the battle |
+| `Esc` | Close dialogs / leave full screen |
+| Mouse / touch | Rotate, zoom and pan the RTS camera |
 
-Boosts multiply the next roll by 1.75 and then recharge for three rounds. Each battlefield favors one unit type with a +15% bonus; tiers above I add +5% power per level.
+## Development
 
-## Notes
+```sh
+npm install
+npm run dev      # dev server on http://localhost:8080
+npm run build    # production bundle in dist/
+npm test         # engine test suites (node --test)
+```
 
-- No build step or runtime dependencies.
-- Preferences (language, sound, motion, loss numbers, speed) are stored in `localStorage`.
-- The interface supports English and Turkish and adapts to desktop, tablet, phone, and landscape layouts.
+## Project layout
+
+- `war.js` — battle engine (deployments, sectors, cohesion, scenarios).
+- `eras.js` — eras, commanders, formations, technologies.
+- `text.js` — EN/TR strings.
+- `src/` — React application:
+  - `App.jsx` — shell, turn clock, keyboard, preferences.
+  - `Scene.jsx` — WebGL host (world + armies + effects + camera).
+  - `three/` — terrain, soldiers, RTS camera, battle effects.
+  - `panels.jsx`, `dialogs.jsx` — scoreboard, tools, order of battle, dialogs.
+- `public/assets/` — fonts, icons, map thumbnails, crests and flags.
+- `test/` — engine tests (`node --test test/`).
