@@ -91,10 +91,41 @@ export default function Scene({ warRef, version, field, prefs }) {
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.06;
 
         const scene = new THREE.Scene();
         const camera = new THREE.PerspectiveCamera(52, 1, .5, 1600);
-        const controls = createRtsCamera(camera, canvas);
+
+        // Ground point under the cursor — used for zoom-toward-cursor.
+        const raycaster = new THREE.Raycaster();
+        const ndc = new THREE.Vector2();
+        function groundPoint(cx, cy) {
+            if (!world) return null;
+            const rect = canvas.getBoundingClientRect();
+            if (!rect.width || !rect.height) return null;
+            ndc.set(
+                ((cx - rect.left) / rect.width) * 2 - 1,
+                -((cy - rect.top) / rect.height) * 2 + 1,
+            );
+            raycaster.setFromCamera(ndc, camera);
+            const { origin, direction } = raycaster.ray;
+            if (Math.abs(direction.y) < 1e-5) return null;
+            let t = (0 - origin.y) / direction.y;
+            if (t <= 0) return null;
+            const p = new THREE.Vector3().copy(origin).addScaledVector(direction, t);
+            t = (world.heightFn(p.x, p.z) - origin.y) / direction.y;
+            if (t <= 0) return null;
+            p.copy(origin).addScaledVector(direction, t);
+            p.x = Math.min(250, Math.max(-250, p.x));
+            p.z = Math.min(190, Math.max(-190, p.z));
+            p.y = world.heightFn(p.x, p.z);
+            return p;
+        }
+
+        const controls = createRtsCamera(camera, canvas, groundPoint);
+        // small debug handle so automated tests can assert camera behaviour
+        canvas.__rts = controls;
 
         let world = null;
         let armies = null;
@@ -105,6 +136,11 @@ export default function Scene({ warRef, version, field, prefs }) {
         let raf = 0;
         let prev = 0;
         let disposed = false;
+        // recent volley timestamps per side -> firing poses in the renderer
+        const moment = {
+            red: { volleyAt: -99, shots: 0 },
+            blue: { volleyAt: -99, shots: 0 },
+        };
 
         function rebuild() {
             const { warRef: wr, field: fieldId } = propsRef.current;
@@ -174,15 +210,22 @@ export default function Scene({ warRef, version, field, prefs }) {
             const time = now / 1000;
 
             if (war.log.length !== lastLogLen && war.log.length > 0) {
-                effects.notify(war.log[war.log.length - 1], war, world.heightFn, pf);
+                const turn = war.log[war.log.length - 1];
+                effects.notify(turn, war, world.heightFn, pf);
+                for (const side of ['red', 'blue']) {
+                    if (turn.ranged[side] > 0) {
+                        moment[side] = { volleyAt: time, shots: turn.ranged[side] };
+                    }
+                }
                 lastLogLen = war.log.length;
             }
 
             controls.update(dt);
-            armies.sync(war, time, pf);
+            armies.sync(war, time, pf, moment);
             effects.update(dt);
             flags.update(time);
             world.sky.position.copy(camera.position);
+            world.sky.update?.(time);
             renderer.render(scene, camera);
             raf = requestAnimationFrame(frame);
         }

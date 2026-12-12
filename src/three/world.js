@@ -114,6 +114,80 @@ function terrainGeometry(fieldId) {
     return geo;
 }
 
+// Fine-grain detail so the ground reads as earth, not a flat colour sheet.
+function detailTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 128, 128);
+    const rng = mulberry32(7);
+    for (let i = 0; i < 64; i++) {
+        const x = rng() * 128;
+        const y = rng() * 128;
+        const r = 4 + rng() * 15;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, `rgba(58, 48, 34, ${.05 + rng() * .07})`);
+        grad.addColorStop(1, 'rgba(58, 48, 34, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    const img = ctx.getImageData(0, 0, 128, 128);
+    for (let i = 0; i < img.data.length; i += 4) {
+        const n = (Math.random() - .5) * 16;
+        img.data[i] += n;
+        img.data[i + 1] += n;
+        img.data[i + 2] += n;
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(70, 70);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function glowTexture(color) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    grad.addColorStop(0, color);
+    grad.addColorStop(.35, color.replace(')', ',.55)').replace('rgb', 'rgba'));
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
+function cloudTexture() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const rng = mulberry32(21);
+    for (let i = 0; i < 9; i++) {
+        const x = 16 + rng() * 96;
+        const y = 24 + rng() * 22;
+        const r = 10 + rng() * 16;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
+        grad.addColorStop(0, 'rgba(255,255,255,.85)');
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+}
+
 function skyDome(top, bottom) {
     const geo = new THREE.SphereGeometry(520, 32, 16);
     const mat = new THREE.ShaderMaterial({
@@ -140,6 +214,51 @@ function skyDome(top, bottom) {
             }`,
     });
     return new THREE.Mesh(geo, mat);
+}
+
+// Sky group: gradient dome, warm sun disc and drifting cloud billboards.
+// Scene keeps it centred on the camera so it reads as infinite distance.
+function makeSky(theme) {
+    const group = new THREE.Group();
+    group.add(skyDome(theme.skyTop, theme.skyBottom));
+
+    const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture('rgb(255,247,221)'),
+        transparent: true,
+        depthWrite: false,
+        opacity: .95,
+    }));
+    sunSprite.position.set(140, 210, -60).normalize().multiplyScalar(468);
+    sunSprite.scale.setScalar(78);
+    group.add(sunSprite);
+
+    const rng = mulberry32(theme.seed + 90);
+    const clouds = [];
+    for (let i = 0; i < 7; i++) {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: cloudTexture(),
+            transparent: true,
+            depthWrite: false,
+            opacity: .45 + rng() * .3,
+        }));
+        group.add(sprite);
+        clouds.push({
+            sprite,
+            angle: rng() * Math.PI * 2,
+            elev: .1 + rng() * .32,
+            speed: .003 + rng() * .004,
+            size: 95 + rng() * 85,
+        });
+    }
+    group.update = time => {
+        for (const cloud of clouds) {
+            const a = cloud.angle + time * cloud.speed;
+            const rr = Math.cos(cloud.elev) * 445;
+            cloud.sprite.position.set(Math.cos(a) * rr, Math.sin(cloud.elev) * 445, Math.sin(a) * rr);
+            cloud.sprite.scale.set(cloud.size, cloud.size * .5, 1);
+        }
+    };
+    return group;
 }
 
 function pineGeometry() {
@@ -331,12 +450,17 @@ export function createWorld(fieldId) {
 
     const terrain = new THREE.Mesh(
         terrainGeometry(fieldId),
-        new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }),
+        new THREE.MeshStandardMaterial({
+            vertexColors: true,
+            map: detailTexture(),
+            roughness: 1,
+            metalness: 0,
+        }),
     );
     terrain.receiveShadow = true;
     group.add(terrain);
 
-    const sky = skyDome(theme.skyTop, theme.skyBottom);
+    const sky = makeSky(theme);
     group.add(sky);
 
     scatterDecor(fieldId, group, heightFn);
@@ -357,17 +481,18 @@ export function createWorld(fieldId) {
         }
     }
 
-    const sun = new THREE.DirectionalLight(theme.sun, 2.1);
+    const sun = new THREE.DirectionalLight(theme.sun, 2.35);
     sun.position.set(140, 210, -60);
     sun.castShadow = true;
-    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.left = -240;
     sun.shadow.camera.right = 240;
     sun.shadow.camera.top = 200;
     sun.shadow.camera.bottom = -200;
     sun.shadow.camera.far = 620;
-    sun.shadow.bias = -.0006;
-    const hemi = new THREE.HemisphereLight(theme.skyBottom, theme.ground, .95);
+    sun.shadow.bias = -.0002;
+    sun.shadow.normalBias = .03;
+    const hemi = new THREE.HemisphereLight(theme.skyBottom, theme.ground, .82);
 
     return {
         group,

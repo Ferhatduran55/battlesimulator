@@ -67,7 +67,7 @@ export const text = {
         noteBroke: (side, det) => `${det} breaks and flees`,
         detVanguard: 'Vanguard', detLeft: 'Left Wing', detMain: 'Main Line',
         detRight: 'Right Wing', detReserve: 'Reserve',
-        cameraHint: 'Drag rotate · Wheel zoom · Right-drag pan · W/S/Q/E move',
+        cameraHint: 'Drag pan · Right-drag rotate · Wheel zoom · W/S/Q/E',
         orbat: 'Order of battle',
 
         setupTitle: 'Set the armies',
@@ -144,7 +144,7 @@ export const text = {
         noteBroke: (side, det) => `${det} çöküp kaçıyor`,
         detVanguard: 'Öncü', detLeft: 'Sol Kanat', detMain: 'Ana Hat',
         detRight: 'Sağ Kanat', detReserve: 'Yedek',
-        cameraHint: 'Sürükle döndür · Tekerlek yakınlaştır · Sağ-sürükle kaydır · W/S/Q/E hareket',
+        cameraHint: 'Sürükle kaydır · Sağ-sürükle döndür · Tekerlek yakınlaştır · W/S/Q/E',
         orbat: 'Ordu düzeni',
 
         setupTitle: 'Orduları hazırla',

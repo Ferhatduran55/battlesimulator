@@ -1,5 +1,6 @@
 // Low-poly soldiers built from boxes, rendered with InstancedMesh per army.
-// Layout follows the war's detachments: vanguard, wings, main line, reserve.
+// Bodies and legs are instanced separately so soldiers stride, kneel to fire
+// and fall as individuals instead of sliding around as one solid block.
 import * as THREE from 'three';
 import { FORMATIONS } from '../../eras.js';
 
@@ -14,6 +15,8 @@ const ERA_STEEL = {
     industrial: '#2f3542',
 };
 const SKIN = '#e8c39a';
+const TROUSERS = '#3a3f4a';
+const ANCIENT_TROUSERS = '#8a6238';
 
 // Spacing stays loose so formations read as separate bodies of troops.
 const SPACING = {
@@ -140,6 +143,18 @@ function shield(era, side) {
     return [];
 }
 
+// One leg geometry, pivot at the hip (local origin), hanging down to y=-.78.
+function legGeometry(era) {
+    const trousers = era === 'ancient' ? ANCIENT_TROUSERS : TROUSERS;
+    const leg = box(.24, .78, .28, 0, .39, 0, trousers);
+    leg.translate(0, -.78, 0);
+    return leg;
+}
+
+/**
+ * Builds the merged body geometry (and leg geometry for foot soldiers).
+ * Returns { body, legs } where legs is a single hip-pivoted geometry or null.
+ */
 function buildHuman(era, kind, side) {
     const cloth = SIDE_COLORS[side];
     const steel = ERA_STEEL[era];
@@ -163,12 +178,10 @@ function buildHuman(era, kind, side) {
         geos.push(box(.3, .3, .3, 0, 2.6, .1, SKIN));
         for (const part of helmet(era, side)) geos.push(part.translate(0, .85, .1));
         for (const part of weapon(era, kind)) geos.push(part.translate(0, .85, .1));
-        return merge(geos);
+        return { body: merge(geos), legs: null };
     }
 
-    // legs, torso, arms, head
-    geos.push(box(.26, .8, .3, -.15, .4, 0, era === 'ancient' ? '#8a6238' : '#3a3f4a'));
-    geos.push(box(.26, .8, .3, .15, .4, 0, era === 'ancient' ? '#8a6238' : '#3a3f4a'));
+    // torso, arms, head (legs are instanced separately)
     geos.push(box(.64, .66, .36, 0, 1.13, 0, era === 'gunpowder' || era === 'industrial' ? cloth : steel));
     if (era !== 'ancient') geos.push(box(.4, .5, .06, 0, 1.14, .21, cloth));
     geos.push(box(.16, .56, .2, -.4, 1.16, 0, era === 'ancient' ? SKIN : steel));
@@ -181,7 +194,7 @@ function buildHuman(era, kind, side) {
     if (kind === 'ranged' && (era === 'gunpowder' || era === 'industrial')) {
         geos.push(box(.4, .5, .2, 0, 1.15, -.26, '#4a3a28'));
     }
-    return merge(geos);
+    return { body: merge(geos), legs: legGeometry(era) };
 }
 
 function hash01(n) {
@@ -207,17 +220,20 @@ function splitKinds(det, formationShare) {
     return kinds;
 }
 
+const clamp01 = v => Math.min(1, Math.max(0, v));
+
 /**
  * Builds instanced soldier sets for both armies and syncs them to the war every
- * frame: slot layout from detachments, walk/lunge/flee/fall animation, colors.
+ * frame: slot layout from detachments, stride/kneel/flee/fall animation.
+ * `moment` carries recent volley timestamps per side for firing poses.
  */
 export function createArmyRenderer(war, heightFn, { maxCount }) {
     const group = new THREE.Group();
     const sets = {};
     const material = new THREE.MeshStandardMaterial({
         vertexColors: true,
-        roughness: .92,
-        metalness: .05,
+        roughness: .86,
+        metalness: .1,
     });
 
     const eraOf = { red: war.red.era, blue: war.blue.era };
@@ -226,7 +242,6 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
         const army = war[side];
         const era = army.era;
         const formationShare = FORMATIONS[army.formation].share;
-        // exact kind totals → exact instance capacities
         const kindTotals = { infantry: 0, ranged: 0, cavalry: 0 };
         const plans = [];
         for (const det of army.detachments) {
@@ -239,20 +254,33 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
         for (const kind of KINDS) {
             const cap = kindTotals[kind];
             if (!cap) continue;
-            const geo = buildHuman(era, kind, side);
-            const mesh = new THREE.InstancedMesh(geo, material, cap);
-            mesh.castShadow = true;
-            mesh.receiveShadow = true;
-            mesh.frustumCulled = false;
-            mesh.count = cap;
-            meshes[kind] = mesh;
-            group.add(mesh);
+            const { body, legs } = buildHuman(era, kind, side);
+            const bodyMesh = new THREE.InstancedMesh(body, material, cap);
+            bodyMesh.castShadow = true;
+            bodyMesh.receiveShadow = true;
+            bodyMesh.frustumCulled = false;
+            bodyMesh.count = cap;
+            const entry = { body: bodyMesh };
+            if (legs) {
+                const legA = new THREE.InstancedMesh(legs.clone(), material, cap);
+                const legB = new THREE.InstancedMesh(legs, material, cap);
+                for (const legMesh of [legA, legB]) {
+                    legMesh.castShadow = true;
+                    legMesh.receiveShadow = true;
+                    legMesh.frustumCulled = false;
+                    legMesh.count = cap;
+                }
+                entry.legA = legA;
+                entry.legB = legB;
+                group.add(legA, legB);
+            }
+            group.add(bodyMesh);
+            meshes[kind] = entry;
         }
 
         // flat soldier registry in detachment order
         const soldiers = [];
         for (const { det, kinds } of plans) {
-            // One grid per detachment: cavalry blocks stand wider and deeper.
             const sp = det.kind === 'cavalry' ? SPACING.cavalry
                 : det.kind === 'ranged' ? SPACING.ranged
                     : SPACING.infantry;
@@ -267,8 +295,12 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
                 soldiers.push({
                     kind,
                     slot,
-                    mesh: meshes[kind],
+                    // index inside THIS detachment — decides alive/fallen state
+                    detIndex: indexInDet,
+                    meshes: meshes[kind],
                     det,
+                    row,
+                    file,
                     ox: (row - (ranks - 1) / 2) * sp.rank + jx,
                     oz: (file - (files - 1) / 2) * sp.file + jz,
                     phase: hash01(slot * 17 + 3) * Math.PI * 2,
@@ -281,19 +313,27 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
         sets[side] = { meshes, soldiers, lastCounts: Object.fromEntries(army.detachments.map(d => [d.id, d.count])) };
     }
 
-    const dummy = new THREE.Object3D();
+    const root = new THREE.Object3D();
+    const legDummy = new THREE.Object3D();
     const euler = new THREE.Euler();
-    const quat = new THREE.Quaternion();
+    const legMatrix = new THREE.Matrix4();
 
-    function sync(warNow, time, prefs) {
+    function sync(warNow, time, prefs, moment) {
+        const motion = prefs.motion !== false;
         for (const side of SIDES) {
             const set = sets[side];
             const army = warNow[side];
             const dir = side === 'red' ? 1 : -1;
+            const volley = moment?.[side];
+            const volleyAge = volley ? time - volley.volleyAt : 99;
+            const volleyActive = volley && volley.shots > 0 && volleyAge >= 0 && volleyAge < 1.7 && motion;
+            const era = eraOf[side];
+            const firearms = era === 'gunpowder' || era === 'industrial';
+
             for (const det of army.detachments) {
                 if (det.count < set.lastCounts[det.id]) {
                     for (const s of set.soldiers) {
-                        if (s.det === det && s.slot >= det.count && s.fallAt < 0) {
+                        if (s.det === det && s.detIndex >= det.count && s.fallAt < 0) {
                             s.fallAt = time;
                         }
                     }
@@ -301,14 +341,14 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
                 } else if (det.count > set.lastCounts[det.id]) {
                     set.lastCounts[det.id] = det.count;
                     for (const s of set.soldiers) {
-                        if (s.det === det && s.slot >= det.count) s.fallAt = -10;
+                        if (s.det === det && s.detIndex >= det.count) s.fallAt = -10;
                     }
                 }
             }
 
             for (const s of set.soldiers) {
                 const det = s.det;
-                const alive = s.slot < det.count;
+                const alive = s.detIndex < det.count;
                 const fleeing = det.state === 'fleeing';
                 const engaged = det.state === 'engaged' || det.engaged;
                 const moving = det.state === 'advancing' || det.state === 'marching';
@@ -322,9 +362,24 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
                 let pitch = 0;
                 let roll = 0;
                 let scale = s.scale;
+                let kneel = 0;
+                let recoil = 0;
+
+                // firing pose: front rank drops to one knee, files ripple out
+                if (alive && volleyActive) {
+                    const delay = s.file * .045 + (s.row > 0 ? .14 : 0);
+                    const t = volleyAge - delay;
+                    if (t > 0) {
+                        const pose = t < .16 ? t / .16 : t < 1.05 ? 1 : clamp01(1 - (t - 1.05) / .55);
+                        kneel = s.row === 0 ? pose : pose * .2;
+                        if (firearms && s.row > 0) {
+                            recoil = Math.exp(-(((t - .12) * 8) ** 2));
+                        }
+                    }
+                }
 
                 if (!alive) {
-                    // corpse: fallen flat on the ground
+                    // corpse: drop flat, one leg folded for a natural look
                     const t = Math.min(1, Math.max(0, (time - s.fallAt) / .45));
                     pitch = -Math.PI / 2 * t;
                     y = groundY + .12 + (1 - t) * .4;
@@ -333,31 +388,87 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
                     if (t <= 0) scale = 0;
                 } else if (fleeing) {
                     yaw = dir > 0 ? -Math.PI / 2 : Math.PI / 2;
-                    pitch = -.18;
+                    pitch = -.16;
                     y += Math.abs(Math.sin(time * 9 + s.phase)) * .16;
                 } else if (engaged) {
                     const lunge = Math.sin(time * 7 + s.phase);
                     y += Math.abs(lunge) * .05;
                     roll = lunge * .1;
                     pitch = .06 * lunge;
-                } else if (moving && prefs.motion !== false) {
+                } else if (moving && motion) {
                     y += Math.abs(Math.sin(time * 4.4 + s.phase)) * .07;
                     roll = Math.sin(time * 4.4 + s.phase) * .05;
-                } else if (prefs.motion !== false) {
+                    pitch = -.05;
+                } else if (motion) {
                     y += Math.sin(time * 1.6 + s.phase) * .018;
                 }
 
-                dummy.position.set(x, y, z);
+                if (kneel > 0) {
+                    y -= .36 * kneel;
+                    pitch += .13 * kneel;
+                }
+                if (recoil > 0) pitch += .09 * recoil;
+
+                root.position.set(x, y, z);
                 euler.set(pitch, yaw, roll, 'YXZ');
-                quat.setFromEuler(euler);
-                dummy.quaternion.copy(quat);
-                dummy.scale.setScalar(scale);
-                dummy.updateMatrix();
-                s.mesh.setMatrixAt(s.slot, dummy.matrix);
+                root.quaternion.setFromEuler(euler);
+                root.scale.setScalar(scale);
+                root.updateMatrix();
+                s.meshes.body.setMatrixAt(s.slot, root.matrix);
+
+                if (s.meshes.legA) {
+                    // stride swing, opposite per leg; frozen while kneeling
+                    let swingA = 0;
+                    let swingB = 0;
+                    if (alive && motion) {
+                        const stride = Math.sin(time * 6.4 + s.phase + s.file * .18);
+                        if (fleeing) {
+                            const fast = Math.sin(time * 11 + s.phase);
+                            swingA = fast * .85;
+                            swingB = -fast * .85;
+                        } else if (engaged) {
+                            const shuffle = Math.sin(time * 5.2 + s.phase);
+                            swingA = shuffle * .16;
+                            swingB = -shuffle * .16;
+                        } else if (moving) {
+                            swingA = stride * .5;
+                            swingB = -stride * .5;
+                        } else {
+                            const idle = Math.sin(time * 1.4 + s.phase) * .03;
+                            swingA = idle;
+                            swingB = -idle;
+                        }
+                        if (kneel > .35) {
+                            const hold = 1 - Math.min(1, (kneel - .35) / .3);
+                            swingA *= hold;
+                            swingB *= hold;
+                        }
+                    } else if (!alive && (time - s.fallAt) > .5 && s.fallAt > 0) {
+                        swingA = .5;
+                        swingB = -.25;
+                    }
+
+                    legDummy.position.set(-.16, .8, 0);
+                    legDummy.rotation.set(swingA, 0, 0);
+                    legDummy.updateMatrix();
+                    legMatrix.multiplyMatrices(root.matrix, legDummy.matrix);
+                    s.meshes.legA.setMatrixAt(s.slot, legMatrix);
+
+                    legDummy.position.set(.16, .8, 0);
+                    legDummy.rotation.set(swingB, 0, 0);
+                    legDummy.updateMatrix();
+                    legMatrix.multiplyMatrices(root.matrix, legDummy.matrix);
+                    s.meshes.legB.setMatrixAt(s.slot, legMatrix);
+                }
             }
             for (const kind of KINDS) {
-                const mesh = set.meshes[kind];
-                if (mesh) mesh.instanceMatrix.needsUpdate = true;
+                const entry = set.meshes[kind];
+                if (!entry) continue;
+                entry.body.instanceMatrix.needsUpdate = true;
+                if (entry.legA) {
+                    entry.legA.instanceMatrix.needsUpdate = true;
+                    entry.legB.instanceMatrix.needsUpdate = true;
+                }
             }
         }
     }
@@ -365,10 +476,14 @@ export function createArmyRenderer(war, heightFn, { maxCount }) {
     function dispose() {
         for (const side of SIDES) {
             for (const kind of KINDS) {
-                const mesh = sets[side]?.meshes[kind];
-                if (mesh) {
-                    mesh.geometry.dispose();
-                    group.remove(mesh);
+                const entry = sets[side]?.meshes[kind];
+                if (!entry) continue;
+                entry.body.geometry.dispose();
+                group.remove(entry.body);
+                if (entry.legA) {
+                    entry.legA.geometry.dispose();
+                    entry.legB.geometry.dispose();
+                    group.remove(entry.legA, entry.legB);
                 }
             }
         }
