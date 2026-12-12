@@ -39,8 +39,15 @@
                 <span class="edit"><svg aria-hidden="true"><use href="assets/icons.svg#pencil"/></svg></span>
               </span>
               <span class="stats">
-                <span><svg aria-hidden="true"><use href="assets/icons.svg#troops"/></svg><b class="count">100</b> <span class="unit">Knights</span></span>
-                <span><svg aria-hidden="true"><use href="assets/icons.svg#tier"/></svg><span data-text="tier">Tier</span> <b class="tier">III</b></span>
+                <span class="troops"><svg aria-hidden="true"><use href="assets/icons.svg#troops"/></svg><b class="count">100</b></span>
+                <span class="era-tag">Medieval Era</span>
+                <span class="cmd-tag">Vanguard</span>
+              </span>
+              <span class="vitals">
+                <span class="vit" data-stat="morale"><i data-text="vitalMorale">Morale</i><u><s></s></u><b>70</b></span>
+                <span class="vit" data-stat="ammo"><i data-text="vitalAmmo">Ammo</i><u><s></s></u><b>100</b></span>
+                <span class="vit" data-stat="health"><i data-text="vitalHealth">Health</i><u><s></s></u><b>100</b></span>
+                <span class="vit" data-stat="organization"><i data-text="vitalOrg">Org</i><u><s></s></u><b>80</b></span>
               </span>
             </span>
           </button>
@@ -53,8 +60,15 @@
                 <span class="edit"><svg aria-hidden="true"><use href="assets/icons.svg#pencil"/></svg></span>
               </span>
               <span class="stats">
-                <span><svg aria-hidden="true"><use href="assets/icons.svg#troops"/></svg><b class="count">100</b> <span class="unit">Knights</span></span>
-                <span><svg aria-hidden="true"><use href="assets/icons.svg#tier"/></svg><span data-text="tier">Tier</span> <b class="tier">III</b></span>
+                <span class="troops"><svg aria-hidden="true"><use href="assets/icons.svg#troops"/></svg><b class="count">100</b></span>
+                <span class="era-tag">Medieval Era</span>
+                <span class="cmd-tag">Vanguard</span>
+              </span>
+              <span class="vitals">
+                <span class="vit" data-stat="morale"><i data-text="vitalMorale">Morale</i><u><s></s></u><b>70</b></span>
+                <span class="vit" data-stat="ammo"><i data-text="vitalAmmo">Ammo</i><u><s></s></u><b>100</b></span>
+                <span class="vit" data-stat="health"><i data-text="vitalHealth">Health</i><u><s></s></u><b>100</b></span>
+                <span class="vit" data-stat="organization"><i data-text="vitalOrg">Org</i><u><s></s></u><b>80</b></span>
               </span>
             </span>
           </button>
@@ -70,6 +84,11 @@
         <img id="landscape" src="assets/maps/valley.webp" fetchpriority="high" alt="">
         <canvas id="armies" aria-hidden="true"></canvas>
         <div class="scene-tools">
+          <div class="types segmented" role="group" data-label="battleType">
+            <button data-type="field" aria-pressed="true" data-text="shortField">Field</button>
+            <button data-type="siege" aria-pressed="false" data-text="shortSiege">Siege</button>
+            <button data-type="raid" aria-pressed="false" data-text="shortRaid">Raid</button>
+          </div>
           <button id="field" class="chip" data-open="fields" aria-haspopup="dialog">
             <svg aria-hidden="true"><use href="assets/icons.svg#pin"/></svg>
             <span id="field-name">Crown Valley</span>
@@ -140,9 +159,9 @@
             <thead>
               <tr>
                 <th scope="col" data-text="round">Round</th>
-                <th scope="col" class="red" data-text="redPower">Attack power</th>
-                <th scope="col" class="blue" data-text="bluePower">Defense power</th>
+                <th scope="col" data-text="phaseHdr">Phase</th>
                 <th scope="col" data-text="losses">Units lost</th>
+                <th scope="col" data-text="noteHdr">Note</th>
               </tr>
             </thead>
             <tbody></tbody>
@@ -200,23 +219,23 @@
         <button type="button" class="close" data-label="close"><svg aria-hidden="true"><use href="assets/icons.svg#close"/></svg></button>
       </header>
       <fieldset>
-        <legend data-text="unitType"></legend>
-        <div class="classes">
-          <label><input type="radio" name="unit" value="guard"><img alt=""><b data-text="guard"></b><span></span></label>
-          <label><input type="radio" name="unit" value="knight"><img alt=""><b data-text="knight"></b><span></span></label>
-          <label><input type="radio" name="unit" value="paladin"><img alt=""><b data-text="paladin"></b><span></span></label>
-        </div>
+        <legend data-text="era"></legend>
+        <div class="choice-grid eras" id="era-choice"></div>
+      </fieldset>
+      <fieldset>
+        <legend data-text="commander"></legend>
+        <div class="choice-grid" id="commander-choice"></div>
+      </fieldset>
+      <fieldset>
+        <legend data-text="formation"></legend>
+        <div class="choice-grid" id="formation-choice"></div>
+      </fieldset>
+      <fieldset>
+        <legend><span data-text="techs"></span> <small class="tech-hint">2/2</small></legend>
+        <div class="choice-grid techs" id="tech-choice"></div>
       </fieldset>
       <label class="row" for="soldiers"><span data-text="armySize"></span><output for="soldiers" id="army-size"></output></label>
       <input type="range" min="10" max="200" step="5" id="soldiers" name="soldiers">
-      <div class="row">
-        <span><span data-text="tier"></span> <small id="tier-bonus"></small></span>
-        <div class="stepper">
-          <button type="button" id="lower" class="square" data-label="tierDown"><svg aria-hidden="true"><use href="assets/icons.svg#minus"/></svg></button>
-          <output id="army-tier"></output>
-          <button type="button" id="higher" class="square" data-label="tierUp"><svg aria-hidden="true"><use href="assets/icons.svg#plus"/></svg></button>
-        </div>
-      </div>
       <button class="action primary apply" type="submit" data-text="apply"></button>
     </form>
   </dialog>
@@ -224,7 +243,7 @@
   <dialog id="fields" aria-labelledby="fields-title">
     <div class="dialog-content">
       <header>
-        <h2 id="fields-title" data-text="fields"></h2>
+        <h2 id="fields-title" data-text="fields">Choose battlefield</h2>
         <button class="close" data-label="close"><svg aria-hidden="true"><use href="assets/icons.svg#close"/></svg></button>
       </header>
       <div class="fields-grid"></div>
